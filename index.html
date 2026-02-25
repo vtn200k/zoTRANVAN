@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZOZO Driver - GPS & Personal Info Fixed</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <style>
+        :root { --green-zo: #00FF88; --orange-zo: #FF8C00; --dark: #121212; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--dark); color: white; display: flex; justify-content: center; margin: 0; min-height: 100vh; overflow: hidden; }
+
+        .phone-container {
+            width: 100%; max-width: 400px; background: #1a1a1a; border: 2px solid #333;
+            border-radius: 40px; margin: 10px; padding: 15px 20px 30px; box-shadow: 0 0 50px rgba(0,0,0,0.8);
+            position: relative; display: flex; flex-direction: column; height: calc(100vh - 20px); box-sizing: border-box; overflow: hidden;
+        }
+
+        /* THÔNG BÁO NỘI BỘ */
+        #internal-toast {
+            position: absolute; top: 90px; left: 50%; transform: translateX(-50%) translateY(-250px);
+            width: 85%; background: white; color: #111; padding: 12px; border-radius: 15px;
+            display: flex; align-items: center; gap: 10px; z-index: 9999;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5); transition: 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        #internal-toast.show { transform: translateX(-50%) translateY(0); }
+
+        .status-bar { display: flex; justify-content: space-between; align-items: center; padding: 5px 15px 10px; font-size: 0.75rem; color: #888; }
+        
+        /* GIỮ NGUYÊN THÔNG TIN TÀI XẾ */
+        .driver-info-header { background: #252525; padding: 15px; border-radius: 20px; display: flex; align-items: center; justify-content: space-between; border: 1px solid #333; margin-bottom: 10px; }
+        
+        .zozo-logo { font-weight: 900; font-size: 1.8rem; letter-spacing: -1px; text-align: center; margin: 10px 0; }
+        .green { color: var(--green-zo); }
+        .orange { color: var(--orange-zo); }
+
+        #map-box { width: 100%; height: 250px; border-radius: 25px; border: 2px solid var(--green-zo); margin-bottom: 15px; position: relative; overflow: hidden; display: none; }
+        #map { width: 100%; height: 100%; z-index: 1; }
+        #trip-timer { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.8); padding: 5px 12px; border-radius: 10px; font-weight: 800; color: var(--green-zo); z-index: 1000; font-size: 1rem; border: 1px solid var(--green-zo); }
+
+        .btn-action { width: 100%; background: linear-gradient(135deg, #FF4B2B, #FF8C00); color: white; border: none; padding: 18px; border-radius: 20px; font-weight: 800; font-size: 1rem; cursor: pointer; margin-top: 10px; }
+        input { width: 100%; background: #252525; border: 1px solid #444; padding: 18px; border-radius: 15px; color: white; margin-bottom: 10px; box-sizing: border-box; }
+
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: none; justify-content: center; align-items: center; z-index: 2000; }
+        .popup-bill { background: white; border-radius: 30px; width: 85%; color: #111; padding: 0; overflow: hidden; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="phone-container">
+    <div id="internal-toast">
+        <i id="toast-icon" class="fas fa-heart" style="color: #ff4757;"></i>
+        <div style="font-size: 0.75rem; font-weight: 800;" id="toast-msg">Chào bác tài!</div>
+    </div>
+
+    <div class="status-bar">
+        <span id="carrier-time">00:00</span>
+        <div style="display:flex; gap:8px;">
+            <i class="fas fa-signal" style="color:var(--green-zo)"></i>
+            <i class="fas fa-wifi" style="color:var(--green-zo)"></i>
+            <i class="fas fa-battery-full"></i>
+        </div>
+    </div>
+
+    <div class="driver-info-header">
+        <div style="display: flex; align-items: center; gap: 12px;">
+            <i class="fas fa-user-circle" style="font-size: 2.2rem; color: #00f2ff;"></i>
+            <div style="text-align: left;">
+                <div style="font-size: 0.9rem; font-weight: 800; color: white;">Trần Văn Vẻ</div>
+                <div style="font-size: 0.7rem; color: var(--green-zo); font-weight: 700;">BIỂN SỐ: 29H-555.55</div>
+            </div>
+        </div>
+        <i class="fas fa-shield-halved" style="color: var(--orange-zo); font-size: 1.2rem;"></i>
+    </div>
+
+    <div class="zozo-logo">
+        <span class="green">ZO</span><span class="orange">ZO</span>
+    </div>
+
+    <div class="main-content" style="flex:1; display:flex; flex-direction:column; justify-content:center; text-align:center;">
+        <div id="idle-ui">
+            <p id="clock" style="font-size: 3.5rem; font-weight: 800; margin:0; letter-spacing: -2px;">00:00</p>
+            <div id="date-display" style="color: var(--green-zo); font-weight: 700; font-size: 0.8rem; margin-top: 5px;">...</div>
+        </div>
+
+        <div id="map-box">
+            <div id="trip-timer">00:00</div>
+            <div id="map"></div>
+        </div>
+
+        <div id="form-input" style="display: none;">
+            <input type="text" id="route" placeholder="📍 Nhập lộ trình thực tế...">
+            <input type="number" id="price" placeholder="💰 Số tiền thu (VNĐ)" inputmode="numeric">
+        </div>
+    </div>
+
+    <div id="action-area">
+        <button class="btn-action" id="startBtn" onclick="processAction('START')">BẮT ĐẦU CHUYẾN</button>
+        <button class="btn-action" id="endBtn" style="display:none; background:white; color:#111" onclick="uiToInput()">ĐÃ ĐẾN NƠI</button>
+        <button class="btn-action" id="finishBtn" style="display:none; background:var(--green-zo); color:#111" onclick="processAction('FINISH')">XÁC NHẬN & BÁO CÁO</button>
+    </div>
+</div>
+
+<div class="overlay" id="billOverlay">
+    <div class="popup-bill">
+        <div id="bill-to-print" style="padding: 25px;">
+            <div class="zozo-logo" style="margin: 0;"><span class="green">ZO</span><span class="orange">ZO</span></div>
+            <p style="font-size: 0.6rem; color: #888; margin-bottom: 15px;">Zô Là Đi.. Đi Là Vui</p>
+            <div style="text-align: left; font-size: 0.8rem; border-top: 1px dashed #ccc; padding-top: 10px;">
+                Tài xế: <b style="float: right;"></b>Trần Văn Vẻ<br>
+                Lộ trình: <b id="out-route" style="float: right;">-</b><br>
+                Thời gian: <b id="out-time" style="float: right;">-</b>
+            </div>
+            <div style="background: #f0f0f0; padding: 15px; border-radius: 15px; margin: 15px 0;">
+                <div id="out-price" style="font-size: 1.5rem; font-weight: 800; color: #111;">0 đ</div>
+            </div>
+            <img id="qr-code" style="width: 140px;">
+        </div>
+        <div style="padding: 10px 20px 20px;">
+            <button class="btn-action" style="background: #e74c3c;" onclick="exportPDF()">Xuất Hoá Đơn</button>
+            <button class="btn-action" style="background: #333;" onclick="location.reload()">Báo Cáo Và Tiếp Tục</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const CONFIG = {
+        url: "https://script.google.com/macros/s/AKfycby9qTOLicc32Njwx3SWM-WkSVzXZJrMNEq29Ztfqrn2e4eDjHh_n-LbATlufiU8Z5ui/exec",
+        quotes: [
+            "Chúc bác tài vạn dặm bình an!",
+            "Lái xe an toàn, vững vàng tay lái nhé!",
+            "Cảm ơn bác tài đã vất vả vì khách hàng!",
+            "Chúc một ngày làm việc đầy năng lượng!",
+            "Khách hàng luôn hài lòng với bác tài!",
+            "Giữ gìn sức khỏe nhé bác tài thân mến!"
+        ]
+    };
+
+    let timerInterval, seconds = 0, map, marker;
+
+    function updateTime() {
+        const now = new Date();
+        const t = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+        document.getElementById('clock').innerText = t;
+        document.getElementById('carrier-time').innerText = t;
+        document.getElementById('date-display').innerText = now.toLocaleDateString('vi-VN', {weekday:'long', day:'2-digit', month:'2-digit'}).toUpperCase();
+    }
+    setInterval(updateTime, 1000); updateTime();
+
+    function showToast(msg, icon = 'fa-check-circle') {
+        const toast = document.getElementById('internal-toast');
+        document.getElementById('toast-msg').innerText = msg;
+        document.getElementById('toast-icon').className = 'fas ' + icon;
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 4000);
+    }
+
+    async function processAction(type) {
+        const rVal = document.getElementById('route').value;
+        const pVal = document.getElementById('price').value;
+        if (type === 'FINISH' && (!rVal || !pVal)) return showToast("Nhập đủ lộ trình và tiền!", "fa-warning");
+
+        // GỬI DỮ LIỆU ĐẾN TRANG TÍNH (SỬ DỤNG JSON GIỐNG FILE XE1.HTML)
+        fetch(CONFIG.url, {
+            method: 'POST', mode: 'no-cors',
+            body: JSON.stringify({
+                driver: "Trần Văn Vẻ",
+                plate: "29H-555.55",
+                action: type,
+                route: rVal || "",
+                price: pVal || ""
+            })
+        });
+
+        if(type === 'START') {
+            const randomQuote = CONFIG.quotes[Math.floor(Math.random() * CONFIG.quotes.length)];
+            showToast(randomQuote, "fa-heart");
+            initMap();
+        } else {
+            showToast("Báo cáo thành công! Nghỉ ngơi nhé.", "fa-smile-beam");
+            showBill(rVal, pVal);
+        }
+    }
+
+    function initMap() {
+        document.getElementById('idle-ui').style.display = 'none';
+        document.getElementById('startBtn').style.display = 'none';
+        document.getElementById('map-box').style.display = 'block';
+        document.getElementById('endBtn').style.display = 'flex';
+
+        map = L.map('map', { zoomControl: false }).setView([21.0285, 105.8542], 16);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+        // ĐỊNH VỊ GPS THỰC TẾ
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition((pos) => {
+                const { latitude, longitude } = pos.coords;
+                map.setView([latitude, longitude], 17);
+                marker = L.circleMarker([latitude, longitude], {
+                    radius: 9, fillColor: "#00FF88", color: "white", weight: 3, fillOpacity: 1
+                }).addTo(map).bindPopup("Bạn đang ở đây").openPopup();
+            }, () => showToast("Bật GPS để thấy vị trí xe!", "fa-location-dot"));
+        }
+
+        seconds = 0;
+        timerInterval = setInterval(() => {
+            seconds++;
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            document.getElementById('trip-timer').innerText = m + ":" + s;
+        }, 1000);
+    }
+
+    function uiToInput() {
+        clearInterval(timerInterval);
+        document.getElementById('map-box').style.display = 'none';
+        document.getElementById('endBtn').style.display = 'none';
+        document.getElementById('form-input').style.display = 'block';
+        document.getElementById('finishBtn').style.display = 'block';
+    }
+
+    function showBill(r, p) {
+        document.getElementById('out-route').innerText = r;
+        document.getElementById('out-price').innerText = Number(p).toLocaleString() + ' đ';
+        document.getElementById('out-time').innerText = new Date().toLocaleString();
+        document.getElementById('qr-code').src = `https://img.vietqr.io/image/mbbank-0912345678-compact.png?amount=${p}&addInfo=ZOZO`;
+        document.getElementById('billOverlay').style.display = 'flex';
+    }
+
+    function exportPDF() {
+        const element = document.getElementById('bill-to-print');
+        html2pdf().set({ margin: 10, filename: 'ZOZO_Bill.pdf' }).from(element).save();
+    }
+</script>
+</body>
+</html>
